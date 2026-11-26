@@ -10,7 +10,7 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { JsonTreeProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   TrajectoryTable,
-  type TrajectoryRequestNumber,
+  type TrajectoryRequest,
   type TrajectoryUsage,
 } from './TrajectoryTable.tsx'
 import { TrajectoryToolbar } from './TrajectoryToolbar.tsx'
@@ -210,7 +210,7 @@ export function TrajectoryView({
     if (inspectNodeIndex < 0 || inspectNodeIndex >= historyStartIndex) return
     setHistoryNodeLimit(limit => limit + historyStartIndex - inspectNodeIndex)
   }, [historyStartIndex, inspectNodeIndex])
-  const requestNumbers = useMemo<readonly TrajectoryRequestNumber[]>(() => {
+  const sessionRequests = useMemo<readonly TrajectoryRequest[]>(() => {
     const assistantsByStep = new Map<string, AssistantMessageNode>()
     for (const node of completeInspection.eventNodes) {
       if (node.kind !== 'assistant' || node.step <= 0) continue
@@ -242,9 +242,9 @@ export function TrajectoryView({
           }],
       ),
     ].sort((left, right) => left.seq - right.seq)
-    const numbered: TrajectoryRequestNumber[] = []
+    const result: TrajectoryRequest[] = []
     let cumulativeUsage: TrajectoryUsage | undefined
-    for (const [index, entry] of orderedRequests.entries()) {
+    for (const entry of orderedRequests) {
       const usage = requestUsage(entry.request?.usage ?? entry.node?.usage)
       cumulativeUsage = addUsage(cumulativeUsage, usage)
       if (entry.request?.purpose !== 'compaction') {
@@ -256,12 +256,11 @@ export function TrajectoryView({
         const provider = request?.providerMetadata?.provider ?? node?.providerMetadata?.provider
         const model = request?.providerMetadata?.model ?? node?.providerMetadata?.model
         const requestConfig = request?.requestConfig ?? node?.requestConfig
-        numbered.push({
+        result.push({
           seq: entry.seq,
           turn,
           step,
           group: t('group.step', { step }),
-          number: index + 1,
           ...(request?.status === undefined ? {} : { status: request.status }),
           ...(request?.startedAt === undefined ? {} : { startedAt: request.startedAt }),
           ...(request?.completedAt === undefined ? {} : { completedAt: request.completedAt }),
@@ -282,12 +281,11 @@ export function TrajectoryView({
         continue
       }
       const request = entry.request
-      numbered.push({
+      result.push({
         seq: request.startSeq,
         turn: request.turn,
         step: 0,
         group: t('group.compaction', { seq: request.startSeq }),
-        number: index + 1,
         purpose: 'compaction',
         status: request.status,
         startedAt: request.startedAt,
@@ -307,7 +305,7 @@ export function TrajectoryView({
       })
     }
 
-    return numbered
+    return result
   }, [
     completeInspection.eventNodes, completeInspection.requests, t,
   ])
@@ -549,7 +547,7 @@ export function TrajectoryView({
             label: t('record.wrapLines'),
           }}
           renderImages={renderImages}
-          requestNumbers={requestNumbers}
+          requests={sessionRequests}
           turns={timelineTurns}
           streamingCells={streamingCells}
           timelineFocusIndexes={timelineFocusIndexes}

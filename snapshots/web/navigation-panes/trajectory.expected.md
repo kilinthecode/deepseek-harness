@@ -12,9 +12,9 @@
     - 'row "USER, NavScenario: first run bash to print exactly NAVIGATION_OK, then read nav-a.md and nav-b.md using two read calls in ONE assistant message, then reply with the single word FIRST_DONE and stop."':
       - cell "Turn 1 USER": USER
       - 'cell "NavScenario: first run bash to print exactly NAVIGATION_OK, then read nav-a.md and nav-b.md using two read calls in ONE assistant message, then reply with the single word FIRST_DONE and stop."'
-    - 'row "Request 1, ASSISTANT, The user wants me to follow a specific navigation scenario. Let me: Run bash to print \"NAVIGATION_OK\" Read nav-a.md and nav-b.md in two read calls in ONE message Reply with \"FIRST_DONE\" Let me start with the bash command and the reads."':
-      - 'cell "Request #1 ASSISTANT"':
-        - 'button "Request #1"'
+    - 'row "Request 1.1, ASSISTANT, The user wants me to follow a specific navigation scenario. Let me: Run bash to print \"NAVIGATION_OK\" Read nav-a.md and nav-b.md in two read calls in ONE message Reply with \"FIRST_DONE\" Let me start with the bash command and the reads."':
+      - 'cell "Request 1.1 ASSISTANT"':
+        - 'button "Request 1.1"'
         - text: ASSISTANT
       - 'cell "The user wants me to follow a specific navigation scenario. Let me: Run bash to print \"NAVIGATION_OK\" Read nav-a.md and nav-b.md in two read calls in ONE message Reply with \"FIRST_DONE\" Let me start with the bash command and the reads."'
     - 'row "TOOL, bash {\"command\": \"echo NAVIGATION_OK\", \"description\": \"Print NAVIGATION_OK\"}" [selected]':
@@ -26,17 +26,17 @@
     - 'row "TOOL, read {\"file_path\": \"nav-b.md\"}"':
       - cell "TOOL"
       - 'cell "read{\"file_path\": \"nav-b.md\"} → <path>{{cwd}}/workspace/nav-b.md</path> <type>file</type> <content> 1: # beta nav (End of file - total 1 lines) </content>"'
-    - row "Request 2, ASSISTANT, FIRST_DONE":
-      - 'cell "Request #2 ASSISTANT"':
-        - 'button "Request #2"'
+    - row "Request 1.2, ASSISTANT, FIRST_DONE":
+      - 'cell "Request 1.2 ASSISTANT"':
+        - 'button "Request 1.2"'
         - text: ASSISTANT
       - cell "FIRST_DONE"
     - 'row "USER, Reply in markdown with: a level-2 heading \"Navigation Summary\", a bulleted list of exactly two items, and a fenced code block containing echo WATERFALL. Then stop."':
       - cell "Turn 2 USER": USER
       - 'cell "Reply in markdown with: a level-2 heading \"Navigation Summary\", a bulleted list of exactly two items, and a fenced code block containing echo WATERFALL. Then stop."'
-    - row "Request 3, ASSISTANT, Navigation Summary alpha nav beta nav echo WATERFALL":
-      - 'cell "Request #3 ASSISTANT"':
-        - 'button "Request #3"'
+    - row "Request 2.1, ASSISTANT, Navigation Summary alpha nav beta nav echo WATERFALL":
+      - 'cell "Request 2.1 ASSISTANT"':
+        - 'button "Request 2.1"'
         - text: ASSISTANT
       - cell "Navigation Summary alpha nav beta nav echo WATERFALL"
 - complementary "Event details":

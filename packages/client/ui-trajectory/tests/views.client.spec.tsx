@@ -9,7 +9,7 @@
  */
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createElement, type ComponentProps, type FC, type ReactNode } from 'react'
 import { bindSnapshotSelector, SlotTestRuntime, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
@@ -592,8 +592,8 @@ describe('tab switching in ConversationRoot', () => {
     expect(screen.getByText('轮次之间')).toBeTruthy()
     expect(view.container.textContent).not.toContain('Turn null')
 
-    fireEvent.click(screen.getByRole('button', { name: '请求 #2 · 压缩' }))
-    expect(screen.getByText('压缩 · 轮次之间')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '压缩 #3' }))
+    expect(within(screen.getByRole('complementary', { name: '事件详情' })).getByText('轮次之间')).toBeTruthy()
     expect(view.container.textContent).not.toContain('Turn null')
   })
 
@@ -641,8 +641,8 @@ describe('tab switching in ConversationRoot', () => {
     mount(b)
     fireEvent.click(screen.getByRole('tab', { name: 'Trajectory' }))
 
-    const firstRequest = screen.getByRole('button', { name: '请求 #2 · 压缩' })
-    const secondRequest = screen.getByRole('button', { name: '请求 #4 · 压缩' })
+    const firstRequest = screen.getByRole('button', { name: '压缩 #3' })
+    const secondRequest = screen.getByRole('button', { name: '压缩 #7' })
     const firstSection = firstRequest.closest('tr')?.querySelector('span')
     const secondSection = secondRequest.closest('tr')?.querySelector('span')
     expect(firstSection?.textContent).toBe('轮次之间')
@@ -651,14 +651,14 @@ describe('tab switching in ConversationRoot', () => {
     fireEvent.click(firstRequest)
     expect(firstSection?.className).toMatch(/turnLabelActive/)
     expect(secondSection?.className).not.toMatch(/turnLabelActive/)
-    expect(screen.getByText('请求 #2')).toBeTruthy()
-    expect(screen.getByText('压缩 · 轮次之间')).toBeTruthy()
+    expect(screen.getByText('压缩 #3')).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: '事件详情' })).getByText('轮次之间')).toBeTruthy()
 
     fireEvent.click(secondRequest)
     expect(firstSection?.className).not.toMatch(/turnLabelActive/)
     expect(secondSection?.className).toMatch(/turnLabelActive/)
-    expect(screen.getByText('请求 #4')).toBeTruthy()
-    expect(screen.getByText('压缩 · 轮次之间')).toBeTruthy()
+    expect(screen.getByText('压缩 #7')).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: '事件详情' })).getByText('轮次之间')).toBeTruthy()
   })
 
   it('dragging the overview focuses overlapping records without filtering the ledger', async () => {
@@ -1352,7 +1352,7 @@ describe('TrajectoryView state', () => {
     expect(screen.getByRole('table').getAttribute('aria-rowcount')).toBe('51')
   })
 
-  it('keeps resident request numbering and cumulative usage outside the layout page', async () => {
+  it('retains request labels and cumulative usage across the loaded history', async () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
       configurable: true,
@@ -1408,9 +1408,9 @@ describe('TrajectoryView state', () => {
       />,
     )
 
-    await waitFor(() => { expect(screen.getByRole('button', { name: '请求 #1' })).toBeTruthy() })
-    await waitFor(() => { expect(screen.getByRole('button', { name: '请求 #11' })).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '请求 #11' }))
+    await waitFor(() => { expect(screen.getByRole('button', { name: '请求 1.1' })).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByRole('button', { name: '请求 11.1' })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '请求 11.1' }))
     fireEvent.click(screen.getByRole('tab', { name: '用量' }))
     expect(screen.getByText('会话累计').closest('section')?.textContent).toContain('11 tok')
   })

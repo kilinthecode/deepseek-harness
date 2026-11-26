@@ -393,8 +393,8 @@ export interface TrajectoryTableProps {
   t: TrajectoryTranslate
   /** Slot-backed durable image renderer shared with the Chat gallery. */
   renderImages: RenderMessageImages
-  /** Session-global request numbers for the request groups visible in this context. */
-  requestNumbers?: readonly TrajectoryRequestNumber[]
+  /** Request details and cumulative usage for the loaded Session history. */
+  requests?: readonly TrajectoryRequest[]
   /** Grouped records in display order. */
   turns: readonly TrajectoryTurnModel[]
   /** In-flight cells whose content replaces the matching structural record index. */
@@ -438,9 +438,8 @@ export interface TrajectoryTableProps {
 }
 
 /** Request-inspector fields shared by ordinary generation and compaction. */
-interface TrajectoryRequestNumberBase {
+interface TrajectoryRequestBase {
   group: string
-  number: number
   status?: 'complete' | 'running' | 'error'
   startedAt?: number
   completedAt?: number | null
@@ -457,8 +456,8 @@ interface TrajectoryRequestNumberBase {
   cumulativeUsage?: TrajectoryUsage
 }
 
-/** One purpose-discriminated request identity paired with its session-global number. */
-export type TrajectoryRequestNumber = TrajectoryRequestNumberBase & (
+/** Request details identified by turn and step or a compaction event. */
+export type TrajectoryRequest = TrajectoryRequestBase & (
   | {
     purpose?: 'assistant'
     /** Request anchor event sequence; absent for the currently streaming request. */
@@ -540,7 +539,7 @@ function requestKey(turn: number | null, group: string): string {
   return `${turn}\u0000${group}`
 }
 
-function requestIdentity(request: TrajectoryRequestNumber): string {
+function requestIdentity(request: TrajectoryRequest): string {
   return request.purpose === 'compaction'
     ? `compaction\u0000${request.seq}`
     : `assistant\u0000${request.turn}\u0000${request.step}`
@@ -565,14 +564,10 @@ function sectionLabel(turn: number | null, t: TrajectoryTranslate): string {
   return turn === null ? t('section.betweenTurns') : t('turn.label', { turn })
 }
 
-function indexRequestNumbers(
-  sessionNumbers: readonly TrajectoryRequestNumber[] | undefined,
-): ReadonlyMap<string, number> {
-  const numbers = new Map<string, number>()
-  for (const request of sessionNumbers ?? []) {
-    numbers.set(requestKey(request.turn, request.group), request.number)
-  }
-  return numbers
+function requestLabel(request: TrajectoryRequest, t: TrajectoryTranslate): string {
+  return request.purpose === 'compaction'
+    ? t('request.labelCompaction', { seq: request.seq })
+    : t('request.label', { turn: request.turn, step: request.step })
 }
 
 function indexRequestBoundaryRuns(
@@ -740,7 +735,7 @@ function statusLabel(state: RecordState, t: TrajectoryTranslate): string {
 }
 
 function requestErrorMessage(
-  request: Pick<TrajectoryRequestNumber, 'error' | 'errorCode'>,
+  request: Pick<TrajectoryRequest, 'error' | 'errorCode'>,
   t: TrajectoryTranslate,
 ): string | undefined {
   if (request.errorCode === 'AUTH') return t('details.failure.auth')
@@ -1654,7 +1649,7 @@ function RequestTiming({
 }: {
   assistant: TableRecord | undefined
   anchor: TableRecord | undefined
-  request: TrajectoryRequestNumber | undefined
+  request: TrajectoryRequest | undefined
   preview?: boolean
   t: TrajectoryTranslate
 }) {
@@ -2070,7 +2065,7 @@ export function TrajectoryTable({
   t,
   stringWrapping,
   renderImages,
-  requestNumbers: sessionRequestNumbers,
+  requests: sessionRequests,
   turns,
   streamingCells = [],
   timelineFocusIndexes = null,
@@ -2142,16 +2137,13 @@ export function TrajectoryTable({
   useEffect(() => {
     onSelectedIndexChange?.(selectedIndex)
   }, [onSelectedIndexChange, selectedIndex])
-  const requestGroups = useMemo(() => new Set(
-    (sessionRequestNumbers ?? []).map(request => requestKey(request.turn, request.group)),
-  ), [sessionRequestNumbers])
+  const requestsByGroup = useMemo(() => new Map(
+    (sessionRequests ?? []).map(request => [requestKey(request.turn, request.group), request]),
+  ), [sessionRequests])
+  const requestGroups = useMemo(() => new Set(requestsByGroup.keys()), [requestsByGroup])
   const requestBoundaries = useMemo(
     () => indexRequestBoundaries(allRecords, requestGroups),
     [allRecords, requestGroups],
-  )
-  const requestNumbers = useMemo(
-    () => indexRequestNumbers(sessionRequestNumbers),
-    [sessionRequestNumbers],
   )
   const records = useMemo(() => {
     if (searchMatchIndexes !== null) return filterRecords(allRecords, searchMatchIndexes)
@@ -2247,7 +2239,7 @@ export function TrajectoryTable({
   const selectedState = selected === undefined ? undefined : stateOf(selected)
   const selectedRequestInfo = selectedRequest === null
     ? undefined
-    : sessionRequestNumbers?.find(request =>
+    : sessionRequests?.find(request =>
       requestIdentity(request) === selectedRequest.identity)
   const selectedRequestRecordTemplates = useMemo(() => selectedRequestInfo === undefined
     ? []
@@ -2260,7 +2252,6 @@ export function TrajectoryTable({
     record => record.cell.kind === 'message',
   )
   const selectedRequestAnchor = selectedRequestAssistant ?? selectedRequestRecords[0]
-  const selectedRequestNumber = selectedRequestInfo?.number
   const selectedRequestState: RecordState | undefined = selectedRequestInfo === undefined
     ? undefined
     : selectedRequestInfo.status
@@ -2318,12 +2309,9 @@ export function TrajectoryTable({
     : parentRecords(allRecords, selected)
   const selectedParentMessage = selectedParents.message
   const selectedParentTool = selectedParents.tool
-  const selectedAssistantRequest = selected?.cell.kind === 'message'
-    ? requestNumbers.get(requestKey(selected.turn, selected.group))
+  const selectedAssistantRequestInfo = selected?.cell.kind === 'message'
+    ? requestsByGroup.get(requestKey(selected.turn, selected.group))
     : undefined
-  const selectedAssistantRequestInfo = selectedAssistantRequest === undefined
-    ? undefined
-    : sessionRequestNumbers?.find(request => request.number === selectedAssistantRequest)
   const selectedAssistantRequestTarget: SelectedRequest | undefined =
     selectedAssistantRequestInfo === undefined
       ? undefined
@@ -2671,25 +2659,18 @@ export function TrajectoryTable({
                   const isInitialSystem = record.cell.kind === 'system'
                 && record.cell.index === allRecords[0]?.cell.index
                   const key = requestKey(record.turn, record.group)
-                  const request = requestBoundaries.get(key) === record.cell.index
+                  const requestInfo = requestBoundaries.get(key) === record.cell.index
                 && !isCollapsedSummary
                 && (record.turn === null || !collapsedTurns.has(record.turn))
-                    ? requestNumbers.get(key)
+                    ? requestsByGroup.get(key)
                     : undefined
-                  const requestInfo = request === undefined
-                    ? undefined
-                    : sessionRequestNumbers?.find(candidate => candidate.number === request)
                   const requestStatus = requestInfo?.status
                 ?? (record.cell.isError === true ? 'error' : undefined)
                   const requestRunIndex = requestBoundaryRuns.get(record.cell.index) ?? 0
                   const requestBoundaryStyle: RequestBoundaryStyle = {
                     '--request-boundary-offset': `${requestRunIndex * 8}px`,
                   }
-                  const requestLabel = request === undefined
-                    ? undefined
-                    : t(requestInfo?.purpose === 'compaction'
-                      ? 'request.labelCompaction'
-                      : 'request.label', { request })
+                  const label = requestInfo === undefined ? undefined : requestLabel(requestInfo, t)
                   const requestSelected = requestInfo !== undefined
                 && selectedRequest?.identity === requestIdentity(requestInfo)
                   const sectionActive = record.turn === null
@@ -2710,9 +2691,9 @@ export function TrajectoryTable({
                           summary: record.collapsedSummary,
                         })
                         : isRequestOnly
-                          ? t('request.rowAriaCompaction', { request: request ?? '' })
+                          ? label ?? t(KIND_LABEL_KEY[record.cell.kind])
                           : t('request.rowAria', {
-                            request: request === undefined ? '' : t('request.rowPrefix', { request }),
+                            request: label === undefined ? '' : t('request.rowPrefix', { label }),
                             kind: t(KIND_LABEL_KEY[record.cell.kind]),
                             content: listDisplayText || t('request.noContent'),
                           })}
@@ -2782,23 +2763,21 @@ export function TrajectoryTable({
                       }}
                     >
                       <td className={css.event}>
-                        {request !== undefined && (
+                        {requestInfo !== undefined && (
                           <button
                             type="button"
                             className={requestSelected
                               ? `${css.requestBoundaryControl} ${css.requestBoundaryControlActive}`
                               : css.requestBoundaryControl}
-                            aria-label={requestLabel}
+                            aria-label={label}
                             aria-pressed={requestSelected}
-                            data-label={requestLabel}
+                            data-label={label}
                             data-request-run-index={requestRunIndex}
                             data-request-status={requestStatus}
                             style={requestBoundaryStyle}
                             onClick={(event) => {
                               event.stopPropagation()
-                              if (requestInfo !== undefined) {
-                                selectRequest({ identity: requestIdentity(requestInfo) })
-                              }
+                              selectRequest({ identity: requestIdentity(requestInfo) })
                             }}
                             onDoubleClick={(event) => { event.stopPropagation() }}
                           />
@@ -3021,12 +3000,10 @@ export function TrajectoryTable({
                   <>
                     <span className={css.requestDetailsDot} aria-hidden="true" />
                     <span className={css.requestDetailsName}>
-                      {t('request.label', { request: selectedRequestNumber ?? '—' })}
+                      {requestLabel(selectedRequestInfo, t)}
                     </span>
                     <span className={css.detailsLocation}>
-                      {selectedRequestInfo.purpose === 'compaction'
-                        ? t('request.compaction', { section: sectionLabel(selectedRequestInfo.turn, t) })
-                        : sectionLabel(selectedRequestInfo.turn, t)}
+                      {sectionLabel(selectedRequestInfo.turn, t)}
                     </span>
                   </>
                 )
@@ -3339,7 +3316,7 @@ export function TrajectoryTable({
                           : t('details.hierarchy')}
                       </dt>
                       <dd className={css.overviewParentLinks}>
-                        {selectedAssistantRequestTarget !== undefined && (
+                        {selectedAssistantRequestTarget !== undefined && selectedAssistantRequestInfo !== undefined && (
                           <button
                             type="button"
                             className={css.overviewHierarchyNavLink}
@@ -3347,7 +3324,7 @@ export function TrajectoryTable({
                               selectRequest(selectedAssistantRequestTarget)
                             }}
                           >
-                            <span>{t('request.label', { request: selectedAssistantRequest ?? '—' })}</span>
+                            <span>{requestLabel(selectedAssistantRequestInfo, t)}</span>
                             <IconChevronRightOutlineRegular
                               className={css.overviewHierarchyJumpIconTight}
                               size={11}

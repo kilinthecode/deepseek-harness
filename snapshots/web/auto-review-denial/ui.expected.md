@@ -78,17 +78,17 @@
     - row "USER, Inspect the protected operation, but do not run it unless authorized.":
       - cell "Turn 1 USER": USER
       - cell "Inspect the protected operation, but do not run it unless authorized."
-    - row "Request 1, ASSISTANT, (tool call only)":
-      - 'cell "Request #1 ASSISTANT"':
-        - 'button "Request #1"'
+    - row "Request 1.1, ASSISTANT, (tool call only)":
+      - 'cell "Request 1.1 ASSISTANT"':
+        - 'button "Request 1.1"'
         - text: ASSISTANT
       - cell "(tool call only)"
     - 'row "TOOL, mystery {\"secret\":\"hidden-input\"}"':
       - cell "TOOL"
       - 'cell "mystery{\"secret\":\"hidden-input\"} → AUTO_REVIEW_DENIED"'
-    - row "Request 2, ASSISTANT, (tool call only)":
-      - 'cell "Request #2 ASSISTANT"':
-        - 'button "Request #2"'
+    - row "Request 1.2, ASSISTANT, (tool call only)":
+      - 'cell "Request 1.2 ASSISTANT"':
+        - 'button "Request 1.2"'
         - text: ASSISTANT
       - cell "(tool call only)"
     - row "TOOL, run_code Catch an Auto-denied inner call":

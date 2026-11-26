@@ -26,41 +26,34 @@ function TrajectoryTable(
   props: Omit<ComponentProps<typeof LocalizedTrajectoryTable>, 't' | 'renderImages'>
     & { renderImages?: RenderMessageImages },
 ) {
-  const inferred: Array<NonNullable<typeof props.requestNumbers>[number] & { firstIndex: number }> = []
+  const inferred: Array<NonNullable<typeof props.requests>[number]> = []
   for (const turn of props.turns) {
     for (const group of turn.groups) {
       const step = /^Step (\d+)$/.exec(group.title)?.[1]
       const compaction = /^Compaction (\d+)$/.exec(group.title)?.[1]
-      const firstIndex = group.cells[0]?.index ?? Number.MAX_SAFE_INTEGER
       if (compaction !== undefined) {
         inferred.push({
           turn: turn.turn,
           step: 0,
           seq: Number(compaction),
           group: group.title,
-          number: 0,
           purpose: 'compaction',
-          firstIndex,
         })
       } else if (step !== undefined && turn.turn !== null) {
         inferred.push({
           turn: turn.turn,
           step: Number(step),
           group: group.title,
-          number: 0,
-          firstIndex,
         })
       }
     }
   }
-  const requestNumbers = props.requestNumbers ?? inferred
-    .sort((left, right) => left.firstIndex - right.firstIndex)
-    .map(({ firstIndex: _firstIndex, ...request }, index) => ({ ...request, number: index + 1 }))
+  const requests = props.requests ?? inferred
   return (
     <LocalizedTrajectoryTable
       renderImages={renderImagesStub}
       {...props}
-      requestNumbers={requestNumbers}
+      requests={requests}
       t={t}
     />
   )
@@ -420,7 +413,7 @@ describe('TrajectoryTable', () => {
     expect(screen.getByText('selected tail response detail')).toBeTruthy()
   })
 
-  it('keeps a selected request when prepending changes its display number', () => {
+  it('keeps the selected request and its label when earlier history loads', () => {
     const tail = (index: number): TrajectoryTurnModel => ({
       turn: 2,
       groups: [{
@@ -437,7 +430,9 @@ describe('TrajectoryTable', () => {
     const view = render(
       <TrajectoryTable turns={[tail(1)]} {...FOLD_PROPS} />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Request #1' }))
+    const request = screen.getByRole('button', { name: /^Request / })
+    const label = request.getAttribute('aria-label') ?? ''
+    fireEvent.click(request)
 
     view.rerender(
       <TrajectoryTable
@@ -458,9 +453,10 @@ describe('TrajectoryTable', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Request #2' })
+    expect(screen.getByRole('button', { name: label })
       .getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('Request #2')).toBeTruthy()
+    expect(label).toBe('Request 2.1')
+    expect(screen.getByText(label)).toBeTruthy()
   })
 
   it('keeps a selected request when its localized group label changes', () => {
@@ -482,20 +478,19 @@ describe('TrajectoryTable', () => {
       step: 1,
       seq: 10,
       group,
-      number: 1,
     }] as const
     const view = render(
-      <TrajectoryTable turns={[turn('Step 1')]} requestNumbers={request('Step 1')} {...FOLD_PROPS} />,
+      <TrajectoryTable turns={[turn('Step 1')]} requests={request('Step 1')} {...FOLD_PROPS} />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Request #1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Request 1.1' }))
 
     view.rerender(
-      <TrajectoryTable turns={[turn('步骤 1')]} requestNumbers={request('步骤 1')} {...FOLD_PROPS} />,
+      <TrajectoryTable turns={[turn('步骤 1')]} requests={request('步骤 1')} {...FOLD_PROPS} />,
     )
 
-    expect(screen.getByRole('button', { name: 'Request #1' })
+    expect(screen.getByRole('button', { name: 'Request 1.1' })
       .getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('Request #1')).toBeTruthy()
+    expect(screen.getByText('Request 1.1')).toBeTruthy()
   })
 
   it('places the request boundary after leading steering input', () => {
@@ -521,17 +516,16 @@ describe('TrajectoryTable', () => {
 
     render(<TrajectoryTable
       turns={turns}
-      requestNumbers={[{
+      requests={[{
         seq: 2,
         turn: 1,
         step: 2,
         group: 'Step 2',
-        number: 1,
       }]}
       {...FOLD_PROPS}
     />)
 
-    const request = screen.getByRole('button', { name: 'Request #1' })
+    const request = screen.getByRole('button', { name: 'Request 1.2' })
     expect(request.closest('tr')?.getAttribute('aria-label')).toContain('ASSISTANT')
   })
 
@@ -918,9 +912,9 @@ describe('TrajectoryTable', () => {
     ]
     render(<TrajectoryTable turns={turns} {...FOLD_PROPS} />)
 
-    const failed = screen.getByRole('button', { name: 'Request #1' })
-    const retry = screen.getByRole('button', { name: 'Request #2' })
-    const recovered = screen.getByRole('button', { name: 'Request #3' })
+    const failed = screen.getByRole('button', { name: 'Request 1.1' })
+    const retry = screen.getByRole('button', { name: 'Request 2.1' })
+    const recovered = screen.getByRole('button', { name: 'Request 3.1' })
     expect(failed.getAttribute('data-request-status')).toBe('error')
     expect(failed.getAttribute('data-request-run-index')).toBe('0')
     expect(failed.style.getPropertyValue('--request-boundary-offset')).toBe('0px')
@@ -948,12 +942,11 @@ describe('TrajectoryTable', () => {
     render(
       <TrajectoryTable
         turns={turns}
-        requestNumbers={[{
+        requests={[{
           turn: 1,
           step: 1,
           seq: 1,
           group: 'Step 1',
-          number: 1,
           status: 'error',
           error: '',
           errorCode: 'AUTH',
@@ -962,7 +955,7 @@ describe('TrajectoryTable', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Request #1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Request 1.1' }))
     expect(screen.getByText('API key is invalid')).toBeTruthy()
   })
 

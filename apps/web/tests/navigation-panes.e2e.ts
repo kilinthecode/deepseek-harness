@@ -301,7 +301,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-navigation-timing'))
     await ensureSeedOpen(page)
     await page.getByRole('tab', { name: 'Trajectory' }).click()
-    await page.getByRole('button', { name: 'Request #1', exact: true }).click()
+    await page.getByRole('button', { name: 'Request 1.1', exact: true }).click()
     const details = page.getByRole('complementary', { name: 'Event details' })
     await details.getByRole('tab', { name: 'Timing', exact: true }).click()
     const panel = details.getByRole('tabpanel', { name: 'Timing' })
