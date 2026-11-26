@@ -167,4 +167,32 @@ describe('Client Session contracts', () => {
     })
   })
 
+  it('settles the live tail without reading older pages or changing previous snapshots', () => {
+    const feed = new MutableSessionEventSource()
+    const older = [entry(SessionSeq(0)), entry(SessionSeq(1))]
+    const readOlder = vi.spyOn(older, Symbol.iterator)
+    const recent = entry(SessionSeq(2))
+    const liveFirst = transient('attempt-one', 2.25)
+    const other = transient('attempt-two', 2.5)
+    const liveLast = transient('attempt-one', 3.25)
+    const later = entry(SessionSeq(4))
+    const settled = assistantSettlement(SessionSeq(3))
+    feed.replace([recent], true)
+    feed.prepend(older, false)
+    feed.append(liveFirst)
+    feed.append(other)
+    feed.append(liveLast)
+    feed.append(later)
+    const before = feed.getSnapshot()
+    readOlder.mockClear()
+
+    feed.settleAssistant(LlmAttemptId('attempt-one'), settled)
+    const after = feed.getSnapshot()
+
+    expect(readOlder).not.toHaveBeenCalled()
+    expect(after.entries).toEqual([...older, recent, other, settled, later])
+    expect(before.entries).toEqual([...older, recent, liveFirst, other, liveLast, later])
+    expect(after.hasMore).toBe(false)
+  })
+
 })

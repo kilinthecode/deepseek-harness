@@ -1,6 +1,6 @@
 /** Client catalog projection, explicitly retained scopes, streams, and Host operations. */
 import { Context } from '@deepseek-ai/cordis'
-import { describe, expect, vi } from 'vitest'
+import { describe, expect, onTestFinished, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionReference } from '../src/client/contract/sessions.ts'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -197,6 +197,10 @@ describe('scope tree', () => {
     const dispose = binding.eventSource.subscribe(() => {
       publications.push(binding.eventSource.getSnapshot().entries.map(entry => entry.event.type))
     })
+    const sessionSnapshot = binding.session.getSnapshot()
+    const notifySession = vi.fn()
+    const stopSession = binding.session.subscribe(notifySession)
+    onTestFinished(() => { stopSession() })
 
     b.mock.streams.push(FOLLOW, {
       type: 'assistant-stream',
@@ -218,6 +222,8 @@ describe('scope tree', () => {
     await vi.waitFor(() => {
       expect(binding.eventSource.getSnapshot().entries).toHaveLength(1)
     })
+    expect(binding.session.getSnapshot()).toBe(sessionSnapshot)
+    expect(notifySession).not.toHaveBeenCalled()
     b.mock.streams.push(FOLLOW, durableMessage)
     await b.mock.streams.drained(FOLLOW)
     await Promise.resolve()

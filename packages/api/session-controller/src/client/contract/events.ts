@@ -34,27 +34,42 @@ export interface SessionAssistantSettlementEntry {
 /** Client-only Assistant frame admitted outside durable cursor algebra. */
 export type SessionTransientEventEntry = Extract<SessionEventLikeEntry, { readonly type: 'transient' }>
 
-interface EventWindowLeaf {
-  readonly kind: 'leaf'
-  readonly entries: readonly SessionEventLikeEntry[]
+interface EventWindowSummary {
   readonly length: number
+  readonly maxSeq: number
+  readonly hasTransient: boolean
 }
 
-interface EventWindowConcat {
+interface EventWindowLeaf extends EventWindowSummary {
+  readonly kind: 'leaf'
+  readonly entries: readonly SessionEventLikeEntry[]
+}
+
+interface EventWindowConcat extends EventWindowSummary {
   readonly kind: 'concat'
   readonly left: EventWindowNode
   readonly right: EventWindowNode
-  readonly length: number
 }
 
 type EventWindowNode = EventWindowLeaf | EventWindowConcat
 
 function leaf(entries: readonly SessionEventLikeEntry[]): EventWindowLeaf {
-  return { kind: 'leaf', entries, length: entries.length }
+  let maxSeq = -Infinity
+  let hasTransient = false
+  for (const entry of entries) {
+    maxSeq = Math.max(maxSeq, entry.event.seq)
+    hasTransient ||= entry.type === 'transient'
+  }
+  return { kind: 'leaf', entries, length: entries.length, maxSeq, hasTransient }
 }
 
 function concat(left: EventWindowNode, right: EventWindowNode): EventWindowConcat {
-  return { kind: 'concat', left, right, length: left.length + right.length }
+  return {
+    kind: 'concat', left, right,
+    length: left.length + right.length,
+    maxSeq: Math.max(left.maxSeq, right.maxSeq),
+    hasTransient: left.hasTransient || right.hasTransient,
+  }
 }
 
 function materialize(node: EventWindowNode): readonly SessionEventLikeEntry[] {
@@ -74,6 +89,40 @@ function materialize(node: EventWindowNode): readonly SessionEventLikeEntry[] {
     }
   }
   return entries
+}
+
+/** Reuse durable pages unless the settlement must be inserted among their entries. */
+function settleWindow(
+  node: EventWindowNode,
+  attemptId: LlmAttemptId,
+  settlement: SessionAssistantSettlementEntry | undefined,
+): EventWindowNode {
+  const pending = [node]
+  let result: EventWindowNode | undefined
+  const append = (part: EventWindowNode): void => {
+    if (part.length !== 0) result = result === undefined ? part : concat(result, part)
+  }
+  // The append tree may be deep during streaming; keep the walk iterative.
+  for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+    if (!current.hasTransient && (settlement === undefined || current.maxSeq <= settlement.event.seq)) {
+      append(current)
+    } else if (current.kind === 'concat') {
+      pending.push(current.right, current.left)
+    } else {
+      const entries: SessionEventLikeEntry[] = []
+      for (const candidate of current.entries) {
+        if (candidate.type === 'transient' && candidate.event.data.attemptId === attemptId) continue
+        if (settlement !== undefined && candidate.event.seq > settlement.event.seq) {
+          entries.push(settlement)
+          settlement = undefined
+        }
+        entries.push(candidate)
+      }
+      if (entries.length !== 0) append(leaf(entries))
+    }
+  }
+  if (settlement !== undefined) append(leaf([settlement]))
+  return result ?? leaf([])
 }
 
 function windowSnapshot(
@@ -179,15 +228,7 @@ export class MutableSessionEventSource implements SessionEventSource {
    * @param entry - durable settlement committed for that attempt.
    */
   settleAssistant(attemptId: LlmAttemptId, entry?: SessionAssistantSettlementEntry): void {
-    const entries = materialize(this.window).filter(candidate => (
-      candidate.type !== 'transient' || candidate.event.data.attemptId !== attemptId
-    ))
-    if (entry !== undefined) {
-      const index = entries.findIndex(candidate => candidate.event.seq > entry.event.seq)
-      if (index < 0) entries.push(entry)
-      else entries.splice(index, 0, entry)
-    }
-    this.window = leaf(entries)
+    this.window = settleWindow(this.window, attemptId, entry)
     this.publish(this.snapshot.hasMore, {
       kind: 'settle-assistant',
       attemptId,

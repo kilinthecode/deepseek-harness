@@ -35,11 +35,24 @@ describe('ReasoningRow', () => {
     ['\n\n\nFirst complete\n', 'First complete'],
     ['First\r\n \t\r\nNext complete\r\n', 'Next complete'],
     ['First\n\n\n', 'First'],
+    ['First\n\n\u00a0\nBody of the same paragraph\n', 'First'],
+    ['First\n\t \r\nNext complete\n\nNew unfinished paragraph', 'Next complete'],
   ])('previews the completed paragraph first line for %j', (text, summary) => {
     const view = render(<ReasoningRow useDisclosure={useDisclosure} text={text} running usePresentation={useDetailedPresentation} t={t} />)
     const root = view.container.querySelector('[data-variant="think"]')!
     expect(root.querySelector('[class*="summaryText"]')?.textContent).toBe(summary)
     expect(root.hasAttribute('data-preview')).toBe(summary !== '')
+  })
+
+  it('keeps the earlier preview until a new paragraph completes after a long body', () => {
+    const text = `Earlier heading\n${'continuation '.repeat(200)}\n \t\r\nNew heading`
+    const props = { useDisclosure, running: true, usePresentation: useDetailedPresentation, t }
+    const view = render(<ReasoningRow {...props} text={text} />)
+    expect(view.getByText('Earlier heading')).toBeTruthy()
+
+    view.rerender(<ReasoningRow {...props} text={`${text}\r\nDetails`} />)
+    expect(view.queryByText('Earlier heading')).toBeNull()
+    expect(view.getByText('New heading')).toBeTruthy()
   })
 
   it('retains summaries and expanded Markdown when the work-details mode changes', () => {

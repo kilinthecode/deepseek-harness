@@ -131,6 +131,7 @@ function transientChunk(
   turn: number,
   step: number,
   chunk: StreamChunk,
+  attemptId = LlmAttemptId('test-attempt'),
 ): SessionEventLikeEntry {
   return {
     type: 'transient',
@@ -138,7 +139,7 @@ function transientChunk(
       type: 'assistant/live-chunk',
       seq,
       time: 1_700_000_000_000 + seq,
-      data: { attemptId: LlmAttemptId('test-attempt'), turn, step, chunk },
+      data: { attemptId, turn, step, chunk },
     },
   }
 }
@@ -800,12 +801,15 @@ describe('ConversationNodeAssembler', () => {
     const firstStart = input(at(SessionSeq(10), 'step/start', { turn: 2, step: 3 }))
     const secondStart = input(at(SessionSeq(11), 'step/start', { turn: 2, step: 4 }))
     const delta = transientChunk(11.5, 2, 3, { type: 'text-delta', index: 0, text: 'abc' })
+    const otherAttempt = LlmAttemptId('other-attempt')
+    const otherDelta = transientChunk(12.5, 2, 4, { type: 'text-delta', index: 0, text: 'other' }, otherAttempt)
     const later = input(at(SessionSeq(13), 'llm/retry', { turn: 2, step: 3 }))
-    assembler.replaceWindow([firstStart, secondStart, delta, later], false)
+    assembler.replaceWindow([firstStart, secondStart, delta, otherDelta, later], false)
     assembler.flush()
     const before = [...testSnapshot(assembler)?.nodes.values() ?? []]
     const unaffected = before.find(candidate => candidate.id === '2:4')
     expect(unaffected).toBeDefined()
+    expect(unaffected?.data).toEqual(['assistant/live-chunk'])
     apply.mockClear()
     const settlementEvent = at(SessionSeq(12), 'assistant/message', {
       turn: 2,
@@ -833,6 +837,13 @@ describe('ConversationNodeAssembler', () => {
     expect([...testSnapshot(assembler)?.nodes.values() ?? []]
       .find(candidate => candidate.id === '2:3')?.data)
       .toEqual(['assistant/message', 'llm/retry'])
+
+    assembler.rebuildRegistry()
+    expect(assembler.settleAssistant(LlmAttemptId('test-attempt'))).toBe('none')
+    expect(assembler.settleAssistant(otherAttempt)).toBe('immediate')
+    assembler.flush()
+    expect([...testSnapshot(assembler)?.nodes.values() ?? []]
+      .find(candidate => candidate.id === '2:4')?.data).toEqual([])
   })
 
   it.each(['update', 'publication'] as const)('retires every accepted transient owner after a %s failure', (failure) => {
