@@ -40,7 +40,9 @@ interface BundleLayer {
 /**
  * Compose the browser roster of `bundles`, applied in order.
  * @param bundles - bundle package names in application order.
- * @param anchor - file whose package resolution locates the bundles; default this package.
+ * @param anchor - file whose package resolution locates the bundles and, after each bundle's own directory,
+ * their rows; default this package. It stands in for the profile application root that installs the bundles,
+ * because a bundle's row may name the bundle's own package, which only that root resolves.
  * @param disabledContext - optional Loader evaluation scope for trusted `disabled` expressions.
  * @returns the roster in composition order, one row per package.
  * @throws {Error} when a bundle, its patch file, or an enabled row's package does not resolve, when the patch list
@@ -55,7 +57,9 @@ export function bundleRoster(
   const entries = applyEntryPatches([], layers.flatMap(layer => layer.patches), (message: string, ...args: unknown[]) => {
     throw new Error(`client-test-runtime: bundle patch ${describe(message, args)}`)
   })
-  const anchors = layers.map(layer => layer.manifestPath)
+  // Bundle manifests first so a linked bundle's own dependency directory wins over the
+  // application root's copy, then the root itself for rows naming the bundle package.
+  const anchors = [...layers.map(layer => layer.manifestPath), anchor]
   const rows: ClientRosterRow[] = []
   const seen = new Set<string>()
   for (const { entry, disabled } of flattenGroups(entries)) {

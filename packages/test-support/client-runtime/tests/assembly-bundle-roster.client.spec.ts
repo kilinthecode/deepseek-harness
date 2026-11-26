@@ -89,6 +89,22 @@ describe('bundleRoster on a scratch installation', () => {
     expect(linked.roster(['@t/base', '@t/linked'])).toEqual(['@t/theme'])
   })
 
+  it("resolves a bundle row naming the bundle's own package from the application root that installed it", () => {
+    const linked = new Scratch()
+    onTestFinished(() => { rmSync(linked.root, { recursive: true, force: true }) })
+    const bundle = join(linked.root, 'workspace', 'bundle')
+    mkdirSync(join(bundle, 'node_modules', '@t'), { recursive: true })
+    writeFileSync(join(bundle, 'package.json'), JSON.stringify({ name: '@t/linked', dsh: { bundle: { patch: './cordis.patch.yml' } } }))
+    // The Host-only self row is what the web profile's own `dsh-web-app` row is: a package never
+    // links itself, so the bundle's manifest alone cannot resolve it.
+    writeFileSync(join(bundle, 'cordis.patch.yml'),
+      "- insert:\n    - id: self\n      name: '@t/linked'\n    - id: theme\n      name: '@t/theme'\n")
+    linked.web('@t/theme')
+    symlinkSync(bundle, join(linked.root, 'app', 'node_modules', '@t', 'linked'), 'junction')
+    linked.bundle('@t/base', '- insert: []\n')
+    expect(linked.roster(['@t/base', '@t/linked'])).toEqual(['@t/theme'])
+  })
+
   it('applies the layers in order and keeps enabled browser rows once, with their dsh.client declaration', () => {
     scratch.web('@t/a', { inject: ['@t/b'], immediately: true })
     scratch.web('@t/b')
