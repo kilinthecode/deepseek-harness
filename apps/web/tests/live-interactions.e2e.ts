@@ -232,7 +232,7 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     await compareOrRefreshGolden(ERROR_EXPECTED, snapshot, MODE)
     await page.getByRole('tab', { name: 'Trajectory' }).click()
     const requestMarker = page.locator('tr[data-request-only="true"]').last()
-      .getByRole('button', { name: /Request #/ })
+      .getByRole('button', { name: /^Request \d+\.\d+$/ })
     await requestMarker.click()
     await page.getByText('API key is invalid', { exact: true }).waitFor({ timeout: 10_000 })
     expect(await page.locator('body').textContent()).not.toContain('sk-preview-secret')
@@ -277,7 +277,7 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     // table tail; the marker button is absolutely positioned and stays
     // visible, so wait on it directly.
     const tailRequest = page.locator('tr[data-request-only="true"]').last()
-    const requestMarker = tailRequest.getByRole('button', { name: /Request #/ })
+    const requestMarker = tailRequest.getByRole('button', { name: /^Request \d+\.\d+$/ })
     await requestMarker.waitFor({ timeout: 10_000 })
 
     const markerWithinTable = await requestMarker.evaluate((element) => {
